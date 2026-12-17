@@ -1,0 +1,145 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNSPECIFIED
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  ABANDONED
+  FAILED
+}
+
+// ==========================================
+// USER
+// ==========================================
+
+model User {
+  id       String @id @default(uuid()) @db.Uuid
+  nickname String @db.VarChar(50)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  artists Artist[]
+
+  @@map("users")
+}
+
+// ==========================================
+// ARTIST
+// ==========================================
+
+model Artist {
+  id        String @id @default(uuid()) @db.Uuid
+  creatorId String @db.Uuid
+
+  nickname   String   @db.VarChar(50)
+  gender     Gender   @default(UNSPECIFIED)
+  birthDate  DateTime @db.Date
+  background String   @db.Text
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  creator  User             @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  personas PersonaVersion[]
+  goals    Goal[]
+  lifeEvents LifeEvent[]
+
+  @@index([creatorId])
+  @@map("artists")
+}
+
+model Goal {
+  id       String @id @default(uuid()) @db.Uuid
+  artistId String @db.Uuid
+
+  title  String     @db.VarChar(100)
+  reason String     @db.Text
+  status GoalStatus @default(ACTIVE)
+
+  startedAt   DateTime  @db.Timestamptz(3)
+  completedAt DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  artist Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@index([artistId, status])
+  @@map("goals")
+}
+
+// ==========================================
+// PERSONA VERSION
+// ==========================================
+
+model PersonaVersion {
+  id       String @id @default(uuid()) @db.Uuid
+  artistId String @db.Uuid
+
+  version Int
+
+  personality Json @db.JsonB
+  values      Json @db.JsonB
+  beliefs     Json @db.JsonB
+
+  reason String @db.Text
+
+  effectiveAt DateTime @db.Timestamptz(3)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  artist Artist @relation(fields: [artistId], references: [id], onDelete: Cascade)
+
+  @@unique([artistId, version])
+  @@index([artistId, effectiveAt])
+  @@map("persona_versions")
+}
+
+// One shared virtual clock. Tick rows provide request idempotency.
+model WorldClock {
+  id          Int      @id @default(1)
+  currentTime DateTime @db.Timestamptz(3)
+  tickNumber  Int      @default(0)
+  @@map("world_clock")
+}
+
+model WorldTick {
+  id         String   @id @db.Uuid
+  tickNumber Int      @unique
+  worldTime  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  events     LifeEvent[]
+  @@map("world_ticks")
+}
+
+model LifeEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  tickId    String   @db.Uuid
+  artistId  String   @db.Uuid
+  type      String   @db.VarChar(40)
+  worldTime DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  tick      WorldTick @relation(fields: [tickId], references: [id], onDelete: Restrict)
+  artist    Artist @relation(fields: [artistId], references: [id], onDelete: Restrict)
+  @@unique([tickId, artistId])
+  @@index([artistId, worldTime])
+  @@map("life_events")
+}

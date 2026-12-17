@@ -1,0 +1,65 @@
+services:
+  db:
+    image: postgres:17
+    container_name: another-stage-db
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_USER: another_stage
+      POSTGRES_PASSWORD: local_dev_password
+      POSTGRES_DB: another_stage
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: another-stage-api
+    working_dir: /workspace
+    ports:
+      - "127.0.0.1:4000:4000"
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgresql://another_stage:local_dev_password@db:5432/another_stage
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      OLLAMA_MODEL: qwen3:1.7b
+    volumes:
+      - .:/workspace
+      - api_workspace_modules:/workspace/node_modules
+      - api_node_modules:/workspace/apps/api/node_modules
+      - web_node_modules:/workspace/apps/web/node_modules
+    depends_on:
+      - db
+    command: pnpm --filter api start:dev
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: another-stage-web
+    working_dir: /workspace
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NODE_ENV: development
+      API_URL: http://api:4000
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - .:/workspace
+      - api_workspace_modules:/workspace/node_modules
+      - api_node_modules:/workspace/apps/api/node_modules
+      - web_node_modules:/workspace/apps/web/node_modules
+      - web_next_cache:/workspace/apps/web/.next
+    depends_on:
+      - api
+    command: pnpm --filter web dev --hostname 0.0.0.0
+
+volumes:
+  postgres_data:
+  api_workspace_modules:
+  api_node_modules:
+  web_node_modules:
+  web_next_cache:
